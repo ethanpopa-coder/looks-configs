@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Manage which eww desktop widgets are shown.
+#
+#   eww-widgets toggle <widget>    show/hide one widget and remember it
+#                                  (topbar | sysmon | clock | media | weather |
+#                                   battery | network | cpu | netspeed | sysinfo)
+#   eww-widgets show   <widget>    show one widget
+#   eww-widgets hide   <widget>    hide one widget
+#   eww-widgets all-on             show every widget
+#   eww-widgets all-off            hide every widget
+#   eww-widgets undo               put the last add/remove back
+#   eww-widgets restore            open every widget marked enabled
+#   eww-widgets status             print the state of every widget
+#
+# The chosen state is stored in ~/.config/eww/enabled.conf and re-applied
+# on every i3 start / restart by ~/.local/bin/eww-start.  Before every change
+# the previous state is copied to undo-state.conf so a mis-click in the
+# marketplace can be reverted with one button.
+
+set -u
+export PATH="$HOME/.local/bin:$PATH"
+
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/eww/enabled.conf"
+CONF_DIR="$(dirname "$CONF")"
+UNDO_CONF="$CONF_DIR/undo-state.conf"
+UNDO_JSON="$CONF_DIR/undo.json"
+WIDGETS=(topbar sysmon clock media weather battery network cpu netspeed sysinfo)
+
+mkdir -p "$CONF_DIR"
+[ -f "$CONF" ] || : > "$CONF"
+
+is_on() { grep -qx "$1=1" "$CONF" 2>/dev/null; }
+
+widget_name() {
+  case "$1" in
+    topbar)   echo "Top bar" ;;
+    sysmon)   echo "System monitor" ;;
+    clock)    echo "Clock" ;;
+    media)    echo "Now playing" ;;
+    weather)  echo "Weather" ;;
+    battery)  echo "Battery" ;;
+    network)  echo "Network" ;;
+    cpu)      echo "CPU graph" ;;
+    netspeed) echo "Throughput" ;;
+    sysinfo)  echo "System info" ;;
+    *)        echo "$1" ;;
+  esac
+}
+
+# Remember the state before a change, for the marketplace undo button.
+snapshot() {
+  cp -f "$CONF" "$UNDO_CONF" 2>/dev/null || true
+  printf '{"kind":"widget","label":"%s","ts":%s}\n' "$1" "$(date +%s)" > "$UNDO_JSON"
+  eww update "undo-label=Undo: $1" >/dev/null 2>&1 || true
+}
+
+# Widgets are unmanaged (override-redirect) windows, so i3 does not restack
+# them: after opening one we push it to the bottom of the X stacking order so
+# it sits behind every normal window.
+lower_widget() {
+  local w="$1" id=""
+  for _ in $(seq 1 40); do
+    id=$(xdotool search --name "^Eww - ${w}$" 2>/dev/null | head -n 1)
+    [ -n "$id" ] && break
+    sleep 0.05
+  done
+  [ -n "$id" ] && xdotool windowlower "$id" 2>/dev/null
+  return 0
+}
+
+set_on() {
+  local w="$1" v="$2" tmp
+  tmp=$(mktemp)
+  grep -v "^$w=" "$CONF" 2>/dev/null > "$tmp" || true
+  echo "$w=$v" >> "$tmp"
+  mv "$tmp" "$CONF"
+}
+
+apply() {
+  local w="$1"
+  if is_on "$w"; then
+    eww open "$w" >/dev/null 2>&1 || true
+    # Restore the position/size the user dragged the widget to.
+    eww-win apply "$w" >/dev/null 2>&1 || true
+    lower_widget "$w"
+  else
+    eww close "$w" >/dev/null 2>&1 || true
+  fi
+}
+
+case "${1:-}" in
+  toggle)
+    w="${2:?usage: eww-widgets toggle <widget>}"
+    if is_on "$w"; then
+      snapshot "Removed $(widget_name "$w")"
+      set_on "$w" 0
+    else
+      snapshot "Added $(widget_name "$w")"
+      set_on "$w" 1
+    fi
+    apply "$w"
+    ;;
+  show)
+    w="${2:?}"; snapshot "Added $(widget_name "$w")"
+    set_on "$w" 1; apply "$w"
+    ;;
+  hide)
+    w="${2:?}"; snapshot "Removed $(widget_name "$w")"
+    set_on "$w" 0; apply "$w"
+    ;;
+  all-on)
+    snapshot "Added all widgets"
+    for w in "${WIDGETS[@]}"; do set_on "$w" 1; apply "$w"; done
+    ;;
+  all-off)
+    snapshot "Removed all widgets"
+    for w in "${WIDGETS[@]}"; do set_on "$w" 0; apply "$w"; done
+    ;;
+  undo)
+    if [ -f "$UNDO_CONF" ]; then
+      cp -f "$UNDO_CONF" "$CONF"
+      rm -f "$UNDO_CONF" "$UNDO_JSON"
+      eww update "undo-label=Nothing to undo" >/dev/null 2>&1 || true
+      for w in "${WIDGETS[@]}"; do apply "$w"; done
+    fi
+    ;;
+  restore) for w in "${WIDGETS[@]}"; do is_on "$w" && apply "$w"; done ;;
+  status)  for w in "${WIDGETS[@]}"; do is_on "$w" && echo "$w on" || echo "$w off"; done ;;
+  *)
+    echo "usage: eww-widgets {toggle|show|hide|all-on|all-off|undo|restore|status} [widget]" >&2
+    exit 1
+    ;;
+esac

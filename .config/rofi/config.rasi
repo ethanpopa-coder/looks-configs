@@ -1,0 +1,17 @@
+configuration{
+    modi: "drun,run,window";
+    icon-theme: "Adwaita";
+    show-icons: true;
+    terminal: "alacritty";
+    drun-display-format: "{icon} {name}";
+    location: 0;
+    disable-history: false;
+    hide-scrollbar: true;
+    display-drun: "Apps";
+    display-run: "Run";
+    display-window: "Window";
+    sidebar-mode: true;
+    font: "Grandover - Personal use 10";
+}
+
+@theme "catppuccin-mocha"

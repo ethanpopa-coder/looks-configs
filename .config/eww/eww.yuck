@@ -1,0 +1,641 @@
+;; ════════════════════════════════════════════════════════════════════
+;;  eww — iceberg-rainbow "liquid glass" widgets for i3
+;;
+;;  Desktop widgets (kept BEHIND your windows): topbar, sysmon, clock,
+;;  media, weather.  Popups (always on top): control-center (Mod4+u),
+;;  calendar, power.
+;;
+;;  Choose which widgets are shown from the control center, or with:
+;;      eww-widgets toggle <topbar|sysmon|clock|media|weather>
+;;
+;;  Icons are written as Pango numeric entities (&#xF2DB;) so this file
+;;  stays plain ASCII.  Legend:
+;;      F009 apps   F017 clock  F001 music  F0C2 cloud  F073 calendar
+;;      F2DB cpu    F1C0 ram    F2C7 temp   F0A0 disk   F201 chart
+;;      F185 sun    F011 power  F021 reboot F08B logout F00D close
+;;      F048 prev   F04B play   F04C pause  F051 next   F1EB wifi
+;; ════════════════════════════════════════════════════════════════════
+
+;; ── clock ───────────────────────────────────────────────────────────
+(defpoll time :interval "1s"  :initial "--:--" "date '+%H:%M'")
+(defpoll date :interval "20s" :initial ""      "date '+%A, %d %B %Y'")
+
+;; ── system ──────────────────────────────────────────────────────────
+(defpoll cpu      :interval "2s"  :initial "0"  "/home/ethan/.config/eww/scripts/poll.sh cpu")
+(defpoll ram      :interval "2s"  :initial "0"  "/home/ethan/.config/eww/scripts/poll.sh ram")
+(defpoll temp     :interval "5s"  :initial "0"  "/home/ethan/.config/eww/scripts/poll.sh temp")
+(defpoll disk     :interval "60s" :initial "0"  "/home/ethan/.config/eww/scripts/poll.sh disk")
+(defpoll bat      :interval "20s" :initial "0"  "/home/ethan/.config/eww/scripts/poll.sh battery")
+(defpoll bat-icon :interval "20s" :initial ""   "/home/ethan/.config/eww/scripts/poll.sh battery-icon")
+(defpoll bat-devices :interval "30s" :initial "" "/home/ethan/.config/eww/scripts/poll.sh battery-devices")
+(defpoll uptime   :interval "60s" :initial ""   "/home/ethan/.config/eww/scripts/poll.sh uptime")
+
+;; ── battery care ────────────────────────────────────────────────────
+;; ThinkPad charge threshold: stop at 80% and run from the adapter.  The
+;; script pushes fresh values after every change; these are the slow fallback.
+;; Short intervals make a button press look instant: the script also pushes
+;; the new values, but a 1s poll keeps the panel correct even if that push
+;; lands while eww is still handling the click.
+(defpoll bc-pct    :interval "1s" :initial "--" "/home/ethan/.local/bin/battery-care field pct")
+(defpoll bc-state  :interval "1s" :initial ""   "/home/ethan/.local/bin/battery-care field state")
+(defpoll bc-limit  :interval "1s" :initial ""   "/home/ethan/.local/bin/battery-care field limit")
+(defpoll bc-care   :interval "1s" :initial "off" "/home/ethan/.local/bin/battery-care field care")
+(defpoll bc-action :interval "1s" :initial "Battery care" "/home/ethan/.local/bin/battery-care field action-label")
+(defpoll bc-note   :interval "2s" :initial ""   "/home/ethan/.local/bin/battery-care field note")
+
+;; ── AI idea lab ─────────────────────────────────────────────────────
+;; eww-ideas composes widget ideas and learns from your answers.  It pushes
+;; values with `eww update` whenever something changes; these polls are only
+;; the slow fallback (and the source of the desktop combo values).
+(defpoll ai-title :interval "60s" :initial "" "/home/ethan/.local/bin/eww-ideas field title")
+(defpoll ai-desc  :interval "60s" :initial "" "/home/ethan/.local/bin/eww-ideas field desc")
+(defpoll ai-icon  :interval "60s" :initial "&#xF0EB;" "/home/ethan/.local/bin/eww-ideas field icon")
+(defpoll ai-note  :interval "20s" :initial "" "/home/ethan/.local/bin/eww-ideas field note")
+(defpoll ideas-tick :interval "10m" :initial "" "/home/ethan/.local/bin/eww-ideas tick")
+;; While the user is away, answer the pending idea instead of leaving it open.
+(defpoll ideas-decide :interval "5m" :initial "" "/home/ethan/.local/bin/eww-ideas decide")
+;; Last marketplace change, so a mis-click can be taken back.
+(defpoll undo-label :interval "10s" :initial "Nothing to undo" "/home/ethan/.local/bin/eww-undo label")
+(defpoll idea1-body  :interval "60s" :initial "" "/home/ethan/.local/bin/eww-ideas body 1")
+(defpoll idea1-state :interval "60s" :initial "Ask" "/home/ethan/.local/bin/eww-ideas state 1")
+(defpoll idea1-w     :interval "8s"  :initial "" "/home/ethan/.local/bin/eww-ideas render 1")
+(defpoll idea2-body  :interval "60s" :initial "" "/home/ethan/.local/bin/eww-ideas body 2")
+(defpoll idea2-state :interval "60s" :initial "Ask" "/home/ethan/.local/bin/eww-ideas state 2")
+(defpoll idea2-w     :interval "8s"  :initial "" "/home/ethan/.local/bin/eww-ideas render 2")
+(defpoll idea3-body  :interval "60s" :initial "" "/home/ethan/.local/bin/eww-ideas body 3")
+(defpoll idea3-state :interval "60s" :initial "Ask" "/home/ethan/.local/bin/eww-ideas state 3")
+(defpoll idea3-w     :interval "8s"  :initial "" "/home/ethan/.local/bin/eww-ideas render 3")
+(defpoll idea4-body  :interval "60s" :initial "" "/home/ethan/.local/bin/eww-ideas body 4")
+(defpoll idea4-state :interval "60s" :initial "Ask" "/home/ethan/.local/bin/eww-ideas state 4")
+(defpoll idea4-w     :interval "8s"  :initial "" "/home/ethan/.local/bin/eww-ideas render 4")
+
+;; ── audio / brightness / network ────────────────────────────────────
+(defpoll vol      :interval "2s"  :initial "0"  "/home/ethan/.config/eww/scripts/poll.sh volume")
+(defpoll vol-icon :interval "2s"  :initial ""   "/home/ethan/.config/eww/scripts/poll.sh vol-icon")
+
+;; ── volume OSD state ────────────────────────────────────────────────
+;; ~/.local/bin/volume-osd pushes these with `eww update` and opens/closes
+;; the "osd" window whenever the default sink changes.
+(defvar osd-vol   "0")
+(defvar osd-icon  "&#xF028;")
+(defvar osd-title "Volume")
+(defvar osd-text  "0%")
+(defpoll bright   :interval "3s"  :initial "100" "/home/ethan/.config/eww/scripts/poll.sh brightness")
+(defpoll ssid     :interval "10s" :initial "—"  "/home/ethan/.config/eww/scripts/poll.sh ssid")
+(defpoll net-icon :interval "10s" :initial ""   "/home/ethan/.config/eww/scripts/poll.sh net-icon")
+
+;; ── throughput / system info ────────────────────────────────────────
+(defpoll netspeed :interval "2s"    :initial "↓ 0B/s   ↑ 0B/s" "/home/ethan/.config/eww/scripts/poll.sh netspeed")
+(defpoll kernel   :interval "3600s" :initial ""                "/home/ethan/.config/eww/scripts/poll.sh kernel")
+(defpoll diskfree :interval "60s"   :initial ""                "/home/ethan/.config/eww/scripts/poll.sh diskfree")
+
+;; ── media ───────────────────────────────────────────────────────────
+(defpoll media-title  :interval "2s" :initial "Nothing playing" "/home/ethan/.config/eww/scripts/poll.sh media-title")
+(defpoll media-artist :interval "2s" :initial ""                "/home/ethan/.config/eww/scripts/poll.sh media-artist")
+(defpoll media-status :interval "2s" :initial "Stopped"         "/home/ethan/.config/eww/scripts/poll.sh media-status")
+
+;; ── weather / calendar ──────────────────────────────────────────────
+(defpoll weather :interval "900s"  :initial "…" "/home/ethan/.config/eww/scripts/poll.sh weather")
+(defpoll weather-icon :interval "900s" :initial "" "/home/ethan/.config/eww/scripts/poll.sh weather-icon")
+(defpoll cal     :interval "1800s" :initial ""  "/home/ethan/.config/eww/scripts/calendar.sh")
+
+;; ── control-center state (on/off per widget) ────────────────────────
+(defpoll st-topbar  :interval "1s" "/home/ethan/.config/eww/scripts/state.sh topbar")
+(defpoll st-sysmon  :interval "1s" "/home/ethan/.config/eww/scripts/state.sh sysmon")
+(defpoll st-clock   :interval "1s" "/home/ethan/.config/eww/scripts/state.sh clock")
+(defpoll st-media   :interval "1s" "/home/ethan/.config/eww/scripts/state.sh media")
+(defpoll st-weather :interval "1s" "/home/ethan/.config/eww/scripts/state.sh weather")
+(defpoll st-battery :interval "1s" "/home/ethan/.config/eww/scripts/state.sh battery")
+(defpoll st-network :interval "1s" "/home/ethan/.config/eww/scripts/state.sh network")
+(defpoll st-cpu     :interval "1s" "/home/ethan/.config/eww/scripts/state.sh cpu")
+(defpoll st-netspeed :interval "1s" "/home/ethan/.config/eww/scripts/state.sh netspeed")
+(defpoll st-sysinfo :interval "1s" "/home/ethan/.config/eww/scripts/state.sh sysinfo")
+;; lock mode: freeze the desktop widgets in place (move/resize disabled)
+(defpoll st-lock    :interval "1s" "/home/ethan/.config/eww/scripts/state.sh lock")
+
+;; ════════════════════════════════════════════════════════════════════
+;;  widgets
+;; ════════════════════════════════════════════════════════════════════
+
+;; ── top bar (KDE-style panel) ───────────────────────────────────────
+(defwidget topbar-widget []
+  (box :class "panel topbar" :orientation "h" :space-evenly false
+    (button :class "tb-launcher" :onclick "/home/ethan/.local/bin/eww-actions launcher"
+      (label :class "tb-launcher-ic" :markup "&#xF009;"))
+    (box :class "tb-sep")
+    (button :class "tb-item" :onclick "/home/ethan/.local/bin/eww-actions wifi"
+      (box :orientation "h"
+        (label :class "tb-ic" :text net-icon)
+        (label :class "tb-txt" :text ssid :limit-width 22)))
+    (button :class "tb-item" :onclick "eww open --toggle control-center"
+      (box :orientation "h"
+        (label :class "tb-ic" :text vol-icon)
+        (label :class "tb-txt" :text "${vol}%")))
+    (button :class "tb-item" :onclick "eww open --toggle control-center"
+      (box :orientation "h"
+        (label :class "tb-ic" :markup "&#xF185;")
+        (label :class "tb-txt" :text "${bright}%")))
+    (button :class "tb-item" :onclick "eww open --toggle control-center"
+      (box :orientation "h"
+        (label :class "tb-ic" :text bat-icon)
+        (label :class "tb-txt" :text "${bat}%")))
+    (box :class "tb-sep")
+    (button :class "tb-clock" :onclick "eww open --toggle calendar"
+      (box :orientation "h"
+        (label :class "tb-time" :text time)
+        (label :class "tb-date" :text date)))))
+
+;; ── system monitor ──────────────────────────────────────────────────
+(defwidget meter [icon name value pct]
+  (box :class "meter" :orientation "v"
+    (box :class "meter-head" :orientation "h"
+      (label :class "meter-ic" :markup icon)
+      (label :class "meter-val" :text value :hexpand true :halign "end" :xalign 1))
+    (progress :class "meter-bar" :value pct)))
+
+(defwidget sysmon-widget []
+  (box :class "panel sysmon" :orientation "v"
+    (box :class "panel-head" :orientation "h"
+      (label :class "panel-ic" :markup "&#xF201;")
+      (label :class "panel-note" :text uptime :limit-width 26 :hexpand true :halign "end" :xalign 1))
+    (meter :icon "&#xF2DB;"  :name "CPU"  :value "${cpu}%"   :pct cpu)
+    (meter :icon "&#xF1C0;"  :name "RAM"  :value "${ram}%"   :pct ram)
+    (meter :icon "&#xF2C7;"  :name "TEMP" :value "${temp}°C" :pct temp)
+    (meter :icon "&#xF0A0;"  :name "DISK" :value "${disk}%"  :pct disk)
+    (meter :icon {bat-icon}  :name "BAT"  :value "${bat}%"   :pct bat)))
+
+;; ── clock ───────────────────────────────────────────────────────────
+(defwidget clock-widget []
+  (box :class "panel clock" :orientation "v"
+    (button :class "clock-btn" :onclick "eww open --toggle calendar"
+      (box :orientation "v"
+        (label :class "clock-time" :text time)
+        (label :class "clock-date" :text date)
+        (box :class "clock-hint" :orientation "h" :halign "center" :space-evenly false
+          (label :class "clock-hint-ic" :markup "&#xF073;")
+          (label :class "clock-hint-txt" :text "Calendar"))))))
+
+;; ── now playing ─────────────────────────────────────────────────────
+(defwidget media-widget []
+  (box :class "panel media" :orientation "v"
+    (box :class "media-head" :orientation "h"
+      (label :class "media-ic" :markup "&#xF001;")
+      (box :orientation "v" :hexpand true
+        (label :class "media-title"  :text media-title  :limit-width 34 :xalign 0 :halign "start")
+        (label :class "media-artist" :text media-artist :limit-width 34 :xalign 0 :halign "start")))
+    (box :class "media-controls" :orientation "h" :space-evenly true
+      (button :class "media-btn" :onclick "playerctl previous" (label :markup "&#xF048;"))
+      (button :class "media-btn play" :onclick "playerctl play-pause"
+        (label :markup {media-status == "Playing" ? "&#xF04C;" : "&#xF04B;"}))
+      (button :class "media-btn" :onclick "playerctl next" (label :markup "&#xF051;")))))
+
+;; ── weather ─────────────────────────────────────────────────────────
+(defwidget weather-widget []
+  (box :class "panel weather" :orientation "v"
+    (box :class "panel-head" :orientation "h"
+      (label :class "panel-ic" :text weather-icon))
+    (label :class "weather-main" :text weather :limit-width 42 :xalign 0 :halign "start")))
+
+;; ── battery ─────────────────────────────────────────────────────────
+(defwidget battery-widget []
+  (box :class "panel battery" :orientation "v"
+    (box :class "panel-head" :orientation "h"
+      (label :class "panel-ic" :markup {bat-icon})
+      (label :class "panel-note" :text "${bat}%" :hexpand true :halign "end" :xalign 1))
+    (progress :class "meter-bar" :value bat)
+    ;; Bluetooth peripherals: one line per device (name + battery), like the
+    ;; battery widget on a phone.
+    (label :class "bat-dev" :markup bat-devices :xalign 0 :halign "start")))
+
+;; ── network ─────────────────────────────────────────────────────────
+(defwidget network-widget []
+  (box :class "panel network" :orientation "v"
+    (box :class "panel-head net-head" :orientation "h" :halign "center"
+      (label :class "panel-ic" :text net-icon))
+    (label :class "weather-main net-name" :text ssid :limit-width 30 :xalign 0.5 :halign "center")))
+
+;; ── cpu load graph ──────────────────────────────────────────────────
+(defwidget cpu-widget []
+  (box :class "panel cpu" :orientation "v"
+    (box :class "panel-head" :orientation "h"
+      (label :class "panel-ic" :markup "&#xF201;")
+      (label :class "panel-note" :text "${cpu}%" :hexpand true :halign "end" :xalign 1))
+    (graph :class "cpu-graph" :value cpu :thickness 2
+           :time-range "60s" :min 0 :max 100 :vexpand true :hexpand true)))
+
+;; ── network throughput ──────────────────────────────────────────────
+(defwidget netspeed-widget []
+  (box :class "panel netspeed" :orientation "v"
+    (box :class "panel-head" :orientation "h"
+      (label :class "panel-ic" :text net-icon))
+    (label :class "netspeed-main" :text netspeed)))
+
+;; ── system info ─────────────────────────────────────────────────────
+(defwidget sysinfo-widget []
+  (box :class "panel sysinfo" :orientation "v"
+    (box :class "panel-head" :orientation "h"
+      (label :class "panel-ic" :markup "&#xF05A;"))
+    (box :class "info-row" :orientation "h"
+      (label :class "info-key" :text "Uptime")
+      (label :class "info-val" :text uptime :hexpand true :halign "end" :xalign 1))
+    (box :class "info-row" :orientation "h"
+      (label :class "info-key" :text "Kernel")
+      (label :class "info-val" :text kernel :hexpand true :halign "end" :xalign 1))
+    (box :class "info-row" :orientation "h"
+      (label :class "info-key" :text "Disk free")
+      (label :class "info-val" :text diskfree :hexpand true :halign "end" :xalign 1))))
+
+
+;; ── control center ──────────────────────────────────────────────────
+(defwidget cc-row [icon name state toggle]
+  (button :class "cc-row" :onclick "/home/ethan/.local/bin/eww-widgets toggle ${toggle}"
+    (box :orientation "h"
+      (label :class "cc-ic" :markup icon)
+      (label :class "cc-name" :text name :hexpand true :halign "start" :xalign 0)
+      (box :class {state == "on" ? "switch on" : "switch off"} :orientation "h" :valign "center"
+        (box :class "knob" :halign {state == "on" ? "end" : "start"})))))
+
+(defwidget cc-lock-row []
+  (button :class "cc-row" :onclick "/home/ethan/.local/bin/eww-actions lock"
+    (box :orientation "h"
+      (label :class "cc-ic" :markup "&#xF023;")
+      (label :class "cc-name" :text "Lock widgets" :hexpand true :halign "start" :xalign 0)
+      (box :class {st-lock == "on" ? "switch on" : "switch off"} :orientation "h" :valign "center"
+        (box :class "knob" :halign {st-lock == "on" ? "end" : "start"})))))
+
+(defwidget cc-market-row []
+  (button :class "cc-row" :onclick "eww open --toggle marketplace"
+    (box :orientation "h"
+      (label :class "cc-ic" :markup "&#xF290;")
+      (label :class "cc-name" :text "Widget marketplace" :hexpand true :halign "start" :xalign 0)
+      (label :class "cc-arrow" :markup "&#xF054;"))))
+
+(defwidget cc-ai-row []
+  (button :class "cc-row" :onclick "/home/ethan/.local/bin/eww-ideas ask; eww open ai-idea"
+    (box :orientation "h"
+      (label :class "cc-ic" :markup "&#xF0D0;")
+      (label :class "cc-name" :text "Ask the AI for an idea" :hexpand true :halign "start" :xalign 0)
+      (label :class "cc-arrow" :markup "&#xF054;"))))
+
+(defwidget cc-battery-row []
+  (button :class "cc-row" :onclick "/home/ethan/.local/bin/battery-care show"
+    (box :orientation "h"
+      (label :class "cc-ic" :markup "&#xF240;")
+      (label :class "cc-name" :text "Battery care" :hexpand true :halign "start" :xalign 0)
+      (label :class "cc-value" :text bc-limit)
+      (label :class "cc-arrow" :markup "&#xF054;"))))
+
+(defwidget cc-widget []
+  (box :class "panel control-center" :orientation "v"
+    (box :class "cc-head" :orientation "h"
+      (label :class "cc-title" :text "Control centre" :hexpand true :halign "start" :xalign 0)
+      (button :class "cc-close" :onclick "eww close control-center" (label :markup "&#xF00D;")))
+    (label :class "cc-sub" :text "Quick settings and shortcuts" :xalign 0 :halign "start")
+    (box :class "cc-slider" :orientation "h"
+      (label :class "cc-slider-ic" :text vol-icon)
+      (scale :class "slider" :value vol :min 0 :max 100 :round-digits 0 :hexpand true
+             :onchange "/home/ethan/.local/bin/eww-actions volume {}")
+      (label :class "cc-slider-val" :text "${vol}%"))
+    (box :class "cc-slider" :orientation "h"
+      (label :class "cc-slider-ic" :markup "&#xF185;")
+      (scale :class "slider" :value bright :min 5 :max 100 :round-digits 0 :hexpand true
+             :onchange "/home/ethan/.local/bin/eww-actions brightness {}")
+      (label :class "cc-slider-val" :text "${bright}%"))
+    (box :class "cc-actions" :orientation "h" :space-evenly true
+      (button :class "cc-btn" :onclick "/home/ethan/.local/bin/eww-actions launcher"
+        (label :markup "&#xF009;  Apps"))
+      (button :class "cc-btn" :onclick "/home/ethan/.local/bin/eww-actions wifi"
+        (label :markup "&#xF1EB;  Wi-Fi"))
+      (button :class "cc-btn power" :onclick "eww open --toggle power"
+        (label :markup "&#xF011;  Power")))
+    (box :class "cc-sep")
+    (cc-ai-row)
+    (cc-battery-row)
+    (cc-lock-row)
+    (cc-market-row)))
+
+;; ── AI idea lab ─────────────────────────────────────────────────────
+(defwidget ai-slot [body state n]
+  (box :class "ai-row" :orientation "h"
+    (label :class "ai-row-body" :markup body :hexpand true :halign "start" :xalign 0)
+    (button :class {state == "Remove" ? "mk-btn remove" : "mk-btn add"}
+            :onclick "/home/ethan/.local/bin/eww-ideas slot ${n}"
+            :valign "center"
+      (label :text state))))
+
+(defwidget combo-widget [body]
+  (box :class "panel combo"
+    (label :class "combo-body" :markup body :xalign 0 :halign "start")))
+
+;; ── battery care ────────────────────────────────────────────────────
+(defwidget bc-widget []
+  ;; eww boxes are homogeneous by default (:space-evenly true), which would
+  ;; make every row as tall as the tallest one; turn that off for the layout.
+  (box :class "panel battery-care" :orientation "v" :space-evenly false
+    (box :class "cc-head" :orientation "h" :space-evenly false
+      (label :class "cc-title" :text "Battery care" :hexpand true :halign "start" :xalign 0)
+      (button :class "cc-close" :onclick "eww close battery-care" (label :markup "&#xF00D;")))
+    (label :class "cc-sub" :text "Cap the charge and run from the adapter"
+           :xalign 0 :halign "start")
+    (box :class "bc-hero" :orientation "h" :space-evenly false
+      (label :class "bc-icon" :markup "&#xF240;")
+      (box :class "bc-hero-body" :orientation "v" :space-evenly false :hexpand true
+        (label :class "bc-pct" :text bc-pct :halign "start" :xalign 0)
+        (label :class "bc-state" :text bc-state :halign "start" :xalign 0)))
+    (box :class "bc-row" :orientation "h" :space-evenly false
+      (label :class "bc-row-name" :text "Charge limit"
+             :hexpand true :halign "start" :xalign 0)
+      (label :class "bc-limit" :text bc-limit))
+    (button :class {bc-care == "on" ? "ai-btn yes bc-toggle" : "ai-btn bc-toggle"}
+            :hexpand true
+            :onclick "/home/ethan/.local/bin/battery-care action"
+      (label :text bc-action))
+    (box :class "bc-actions" :orientation "h" :space-evenly true
+      (button :class "bc-chip" :onclick "/home/ethan/.local/bin/battery-care set 60"
+        (label :text "60%"))
+      (button :class "bc-chip" :onclick "/home/ethan/.local/bin/battery-care set 80"
+        (label :text "80%"))
+      (button :class "bc-chip" :onclick "/home/ethan/.local/bin/battery-care set 100"
+        (label :text "Full")))
+    (label :class "bc-note" :text bc-note :xalign 0 :halign "start")))
+
+;; ── widget marketplace ──────────────────────────────────────────────
+;; Two columns of cards.  "Add" opens the widget on the desktop (and restores
+;; its saved position); "Remove" closes it.  State lives in enabled.conf via
+;; eww-widgets, so it is remembered across restarts.
+(defwidget mk-card [icon name desc state toggle]
+  (box :class {state == "on" ? "mk-card on" : "mk-card"} :orientation "h" :space-evenly false :hexpand true
+    (label :class "mk-ic" :markup icon)
+    (box :class "mk-body" :orientation "v" :hexpand true :valign "center"
+      (label :class "mk-name" :text name :halign "start" :xalign 0)
+      (label :class "mk-desc" :text desc :halign "start" :xalign 0 :limit-width 30))
+    (button :class {state == "on" ? "mk-btn remove" : "mk-btn add"}
+            :onclick "/home/ethan/.local/bin/eww-widgets toggle ${toggle}"
+            :valign "center"
+      (label :text {state == "on" ? "Remove" : "Add"}))))
+
+(defwidget marketplace-widget []
+  (box :class "panel marketplace" :orientation "v"
+    (box :class "cc-head" :orientation "h"
+      (label :class "cc-title" :text "Widget marketplace" :hexpand true :halign "start" :xalign 0)
+      (button :class "cc-close" :onclick "eww close marketplace" (label :markup "&#xF00D;")))
+    (label :class "cc-sub" :text "Add widgets to your desktop or remove them again" :xalign 0 :halign "start")
+    (box :class "mk-row" :orientation "h" :space-evenly false
+      (mk-card :icon "&#xF009;" :name "Top bar"        :desc "Launcher, Wi-Fi, volume, clock" :state st-topbar  :toggle "topbar")
+      (mk-card :icon "&#xF240;" :name "Battery"        :desc "Laptop + Bluetooth peripherals" :state st-battery :toggle "battery"))
+    (box :class "mk-row" :orientation "h" :space-evenly false
+      (mk-card :icon "&#xF201;" :name "System monitor" :desc "CPU, RAM, temperature, disk"     :state st-sysmon  :toggle "sysmon")
+      (mk-card :icon "&#xF1EB;" :name "Network"        :desc "Wi-Fi icon and network name"     :state st-network :toggle "network"))
+    (box :class "mk-row" :orientation "h" :space-evenly false
+      (mk-card :icon "&#xF017;" :name "Clock"          :desc "Large clock and today's date"    :state st-clock   :toggle "clock")
+      (mk-card :icon "&#xF201;" :name "CPU graph"      :desc "Live 60-second load graph"       :state st-cpu     :toggle "cpu"))
+    (box :class "mk-row" :orientation "h" :space-evenly false
+      (mk-card :icon "&#xF001;" :name "Now playing"    :desc "Media player controls"           :state st-media   :toggle "media")
+      (mk-card :icon "&#xF0AC;" :name "Throughput"     :desc "Download and upload speed"       :state st-netspeed :toggle "netspeed"))
+    (box :class "mk-row" :orientation "h" :space-evenly false
+      (mk-card :icon "&#xF0C2;" :name "Weather"        :desc "Current temperature"             :state st-weather :toggle "weather")
+      (mk-card :icon "&#xF05A;" :name "System info"    :desc "Kernel, uptime, free disk"       :state st-sysinfo :toggle "sysinfo"))
+    (box :class "mk-foot" :orientation "h" :space-evenly true
+      (button :class "cc-btn" :onclick "/home/ethan/.local/bin/eww-widgets all-on"
+        (label :markup "&#xF067;  Add all"))
+      (button :class "cc-btn" :onclick "/home/ethan/.local/bin/eww-widgets all-off"
+        (label :markup "&#xF068;  Remove all"))
+      (button :class {undo-label == "Nothing to undo" ? "cc-btn undo empty" : "cc-btn undo"}
+              :onclick "/home/ethan/.local/bin/eww-undo"
+        (label :text undo-label)))
+    ;; Ideas invented by the local idea lab.  Accepted ideas land here and
+    ;; can be put on the desktop with one click.
+    (box :class "ai-head" :orientation "h"
+      (label :class "cc-section" :text "AI IDEA LAB" :hexpand true :halign "start" :xalign 0)
+      (button :class "ai-ask" :onclick "/home/ethan/.local/bin/eww-ideas ask; eww open ai-idea"
+        (label :markup "&#xF0D0;  Ask the AI")))
+    (ai-slot :body idea1-body :state idea1-state :n 1)
+    (ai-slot :body idea2-body :state idea2-state :n 2)
+    (ai-slot :body idea3-body :state idea3-state :n 3)
+    (ai-slot :body idea4-body :state idea4-state :n 4)))
+
+;; ── calendar popup ──────────────────────────────────────────────────
+(defwidget calendar-widget []
+  (box :class "panel calendar" :orientation "v"
+    (box :class "cc-head" :orientation "h"
+      (label :class "cal-brand" :markup "&#xF073;" :hexpand true :halign "start" :xalign 0)
+      (button :class "cc-close" :onclick "eww close calendar" (label :markup "&#xF00D;")))
+    (label :class "cal-body" :markup cal :xalign 0 :halign "start")))
+
+;; ── power menu ──────────────────────────────────────────────────────
+(defwidget power-row [icon name action cls]
+  (button :class "power-btn ${cls}" :onclick "${action}"
+    (box :orientation "h"
+      (label :class "power-ic" :markup icon)
+      (label :class "power-name" :text name :hexpand true :halign "start" :xalign 0))))
+
+(defwidget power-widget []
+  (box :class "panel power" :orientation "v"
+    (box :class "cc-head" :orientation "h"
+      (label :class "cc-title" :text "Power" :hexpand true :halign "start" :xalign 0)
+      (button :class "cc-close" :onclick "eww close power" (label :markup "&#xF00D;")))
+    (power-row :icon "&#xF08B;" :name "Log out"   :action "/home/ethan/.local/bin/eww-power logout"   :cls "")
+    (power-row :icon "&#xF021;" :name "Reboot"    :action "/home/ethan/.local/bin/eww-power reboot"   :cls "")
+    (power-row :icon "&#xF011;" :name "Shut down" :action "/home/ethan/.local/bin/eww-power shutdown" :cls "danger")))
+
+;; ── volume on-screen display ────────────────────────────────────────
+;; Pops up for a moment when the output volume or mute state changes; the
+;; values come from volume-osd, which watches PulseAudio.  Everything is
+;; centred: icon + label on top, bar in the middle, value underneath.
+(defwidget osd-widget []
+  (box :class "panel osd" :orientation "v" :space-evenly false
+    (box :class "osd-head" :orientation "h" :halign "center" :space-evenly false
+      (label :class "osd-ic" :markup osd-icon)
+      (label :class "osd-title" :text osd-title))
+    (progress :class "osd-bar" :value osd-vol :hexpand true)
+    (label :class "osd-val" :text osd-text :halign "center")))
+
+;; ── drag/resize helper ──────────────────────────────────────────────
+;; The bottom-right corner of each panel doubles as a resize grip.  The
+;; eww-win daemon turns a left-drag on a panel into a window move and a
+;; left-drag on this corner into a window resize (positions are saved).
+(defwidget resize-grip []
+  (label :class "resize-grip" :markup "◢" :halign "end" :valign "end"))
+
+;; ════════════════════════════════════════════════════════════════════
+;;  windows
+;;
+;;  Desktop widgets are unmanaged (override-redirect) windows so they can be
+;;  lowered underneath every normal window (see ~/.local/bin/eww-widgets).
+;;  Popups stay unmanaged too, but they are never lowered.
+;; ════════════════════════════════════════════════════════════════════
+
+(defwindow topbar
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "16px" :anchor "top center")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (topbar-widget)
+    (resize-grip)))
+
+(defwindow sysmon
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "32px" :y "32px" :anchor "top left")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (sysmon-widget)
+    (resize-grip)))
+
+(defwindow clock
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "-32px" :y "32px" :anchor "top right")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (clock-widget)
+    (resize-grip)))
+
+(defwindow media
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "32px" :y "-64px" :anchor "bottom left")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (media-widget)
+    (resize-grip)))
+
+(defwindow weather
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "-32px" :y "-64px" :anchor "bottom right")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (weather-widget)
+    (resize-grip)))
+
+(defwindow battery
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "-64px" :anchor "bottom center")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (battery-widget)
+    (resize-grip)))
+
+(defwindow network
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "96px" :anchor "top center")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (network-widget)
+    (resize-grip)))
+
+(defwindow cpu
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "32px" :y "460px" :anchor "top left")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (cpu-widget)
+    (resize-grip)))
+
+(defwindow netspeed
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "-32px" :y "330px" :anchor "top right")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (netspeed-widget)
+    (resize-grip)))
+
+(defwindow sysinfo
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "250px" :anchor "top center")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (sysinfo-widget)
+    (resize-grip)))
+
+
+
+(defwindow idea1
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "320px" :y "120px" :anchor "top left")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (combo-widget :body idea1-w)
+    (resize-grip)))
+
+(defwindow idea2
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "580px" :y "120px" :anchor "top left")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (combo-widget :body idea2-w)
+    (resize-grip)))
+
+(defwindow idea3
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "320px" :y "340px" :anchor "top left")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (combo-widget :body idea3-w)
+    (resize-grip)))
+
+(defwindow idea4
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "580px" :y "340px" :anchor "top left")
+  :stacking "bg" :windowtype "normal" :wm-ignore true
+  (overlay
+    (combo-widget :body idea4-w)
+    (resize-grip)))
+
+(defwindow control-center
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "0px" :anchor "center" :width "660px")
+  :stacking "fg" :windowtype "dialog" :wm-ignore true
+  (cc-widget))
+
+(defwindow marketplace
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "0px" :anchor "center" :width "620px")
+  :stacking "fg" :windowtype "dialog" :wm-ignore true
+  (marketplace-widget))
+
+(defwindow ai-idea
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "0px" :anchor "center" :width "440px")
+  :stacking "fg" :windowtype "dialog" :wm-ignore true
+  (box :class "panel ai-idea" :orientation "v"
+    (box :class "cc-head" :orientation "h"
+      (label :class "cc-title" :text "Idea lab" :hexpand true :halign "start" :xalign 0)
+      (button :class "cc-close" :onclick "eww close ai-idea" (label :markup "&#xF00D;")))
+    (label :class "cc-sub" :text "One idea at a time - your answers teach me what to suggest"
+           :xalign 0 :halign "start")
+    (box :class "ai-card" :orientation "h"
+      (label :class "ai-card-ic" :markup ai-icon)
+      (box :class "ai-card-body" :orientation "v" :hexpand true
+        (label :class "ai-card-title" :text ai-title :halign "start" :xalign 0)
+        (label :class "ai-card-desc" :text ai-desc :halign "start" :xalign 0 :wrap true)))
+    (label :class "ai-note" :text ai-note :xalign 0 :halign "start" :wrap true)
+    (box :class "ai-actions" :orientation "h" :space-evenly true
+      (button :class "ai-btn no" :onclick "/home/ethan/.local/bin/eww-ideas no; eww close ai-idea"
+        (label :markup "&#xF00D;  No thanks"))
+      (button :class "ai-btn yes" :onclick "/home/ethan/.local/bin/eww-ideas yes; eww close ai-idea; eww open marketplace"
+        (label :markup "&#xF00C;  Add it")))))
+
+(defwindow battery-care
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "0px" :anchor "center" :width "360px")
+  :stacking "fg" :windowtype "dialog" :wm-ignore true
+  (bc-widget))
+
+(defwindow calendar
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "0px" :anchor "center")
+  :stacking "fg" :windowtype "dialog" :wm-ignore true
+  (calendar-widget))
+
+(defwindow power
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "0px" :anchor "center")
+  :stacking "fg" :windowtype "dialog" :wm-ignore true
+  (power-widget))
+
+;; Volume OSD: bottom centre, just above the desktop widgets.  It is opened
+;; and closed by volume-osd, never by the widget manager, so it is not part
+;; of enabled.conf and has no resize grip.
+(defwindow osd
+  :monitor '["<primary>", "HDMI-1", "eDP-1", 0]'
+  :geometry (geometry :x "0px" :y "-150px" :anchor "bottom center")
+  :stacking "fg" :windowtype "dialog" :wm-ignore true
+  (osd-widget))

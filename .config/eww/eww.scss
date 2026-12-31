@@ -1,0 +1,871 @@
+// ====================================================================
+//  eww - iceberg-rainbow "liquid glass" theme for i3
+//
+//  Real blur comes from picom (blur-background): it frosts whatever sits
+//  behind these translucent panels.  The panels themselves add the glass
+//  gradient, a light 1px border, big rounded corners and a soft shadow.
+//
+//  eww adds the window name as a CSS class to both the GTK window and the
+//  root widget, so panels are written as `.panel.<name>`.
+// ====================================================================
+
+$fg:     #c6c8d1;
+$muted:  #6b7089;
+$blue:   #84a0c6;
+$cyan:   #89b8c2;
+$green:  #b4be82;
+$orange: #e2a478;
+$red:    #e27878;
+$purple: #a093c7;
+
+// Keep the toplevel window fully transparent so only the rounded glass panel
+// is visible.  GTK's Adwaita theme paints the toplevel through `.background`
+// and (with client-side decorations) `.csd`, which otherwise leaves a faint
+// rectangle behind the panel.
+window,
+window.background,
+window.csd,
+.background,
+.csd,
+window > .background {
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+}
+
+window decoration {
+  background: none;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+}
+
+* {
+  font-family: "JetBrainsMono Nerd Font", monospace;
+  font-size: 13px;
+  color: $fg;
+  text-shadow: none;
+}
+
+// -- kill the default GTK button chrome ------------------------------
+button {
+  background: none;
+  background-image: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  text-shadow: none;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+}
+button:hover,
+button:active,
+button:focus,
+button:checked {
+  background: none;
+  background-image: none;
+  box-shadow: none;
+}
+
+// -- shared glass panel ----------------------------------------------
+// Every widget is a `.panel.<name>` box that fills its window exactly.  The
+// border-radius here is mirrored by the `name ^= 'Eww - '` corner-radius rule
+// in ~/.config/picom/picom.conf: picom clips the window (and its background
+// blur) to that radius, so the square blur halo never shows past the rounded
+// corner.  A new widget only has to use `class "panel <name>"` to get all of
+// this -- if it needs a different radius, change both places.
+.panel {
+  background-color: rgba(22, 24, 33, 0.52);
+  background-image: linear-gradient(135deg,
+                    rgba(255, 255, 255, 0.11) 0%,
+                    rgba(255, 255, 255, 0.03) 38%,
+                    rgba(255, 255, 255, 0.00) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-top-color: rgba(255, 255, 255, 0.24);
+  border-radius: 18px;
+  padding: 12px 16px;
+  // No margin and no shadow: the panel must fill the window exactly.  A
+  // margin/shadow would be drawn by GTK inside the (rectangular) window and
+  // show up as the faint rectangle the widgets used to sit on.
+  margin: 0;
+  box-shadow: none;
+}
+
+// -- resize grip (bottom-right corner, handled by eww-win) -----------
+.resize-grip {
+  color: rgba(255, 255, 255, 0.20);
+  font-size: 11px;
+  padding: 0 1px 1px 0;
+}
+
+.panel-head {
+  margin-bottom: 4px;
+}
+.panel-ic {
+  font-size: 19px;
+  color: $blue;
+  margin-right: 8px;
+}
+.panel-title {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: $blue;
+}
+.panel-note {
+  font-size: 11px;
+  color: $muted;
+}
+
+// ====================================================================
+//  top bar
+// ====================================================================
+.panel.topbar {
+  padding: 5px 8px;
+  border-radius: 12px;
+}
+.tb-sep {
+  min-width: 1px;
+  min-height: 20px;
+  margin: 0 8px;
+  background-color: rgba(255, 255, 255, 0.13);
+}
+.tb-launcher {
+  padding: 4px 9px;
+  border-radius: 12px;
+}
+.tb-launcher:hover {
+  background-color: rgba(132, 160, 198, 0.22);
+}
+.tb-launcher-ic {
+  font-size: 21px;
+  color: $blue;
+}
+.tb-item {
+  padding: 4px 10px;
+  border-radius: 12px;
+}
+.tb-item:hover {
+  background-color: rgba(132, 160, 198, 0.18);
+}
+.tb-ic {
+  font-size: 19px;
+  color: $cyan;
+  margin-right: 6px;
+}
+.tb-txt {
+  font-size: 12px;
+  color: $fg;
+}
+.tb-clock {
+  padding: 5px 12px;
+  border-radius: 12px;
+}
+.tb-clock:hover {
+  background-color: rgba(132, 160, 198, 0.18);
+}
+.tb-time {
+  font-size: 15px;
+  font-weight: bold;
+  color: $fg;
+}
+.tb-date {
+  font-size: 11px;
+  color: $muted;
+  margin-left: 9px;
+}
+
+// ====================================================================
+//  system monitor
+// ====================================================================
+.panel.sysmon {
+  min-width: 232px;
+}
+.meter {
+  margin: 4px 0;
+}
+.meter-head {
+  margin-bottom: 0px;
+}
+.meter-ic {
+  font-size: 18px;
+  color: $cyan;
+  margin-right: 9px;
+}
+.meter-name {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: $muted;
+}
+.meter-val {
+  font-size: 12px;
+  color: $fg;
+}
+progressbar.meter-bar {
+  min-height: 6px;
+}
+progressbar.meter-bar trough {
+  background-color: rgba(107, 112, 137, 0.22);
+  border: none;
+  border-radius: 3px;
+  min-height: 6px;
+}
+progressbar.meter-bar progress {
+  background-color: $blue;
+  background-image: linear-gradient(90deg, $blue, $cyan);
+  border: none;
+  border-radius: 3px;
+  min-height: 6px;
+}
+
+// ====================================================================
+//  clock
+// ====================================================================
+.panel.clock {
+  padding: 16px 26px;
+}
+.clock-btn {
+  padding: 0;
+}
+.clock-time {
+  font-size: 48px;
+  font-weight: bold;
+  color: $fg;
+}
+.clock-date {
+  font-size: 13px;
+  color: $cyan;
+}
+.clock-hint {
+  margin-top: 8px;
+}
+.clock-hint-ic {
+  font-size: 15px;
+  color: $muted;
+  margin-right: 6px;
+}
+.clock-hint-txt {
+  font-size: 11px;
+  color: $muted;
+}
+
+// ====================================================================
+//  now playing
+// ====================================================================
+.panel.media {
+  min-width: 260px;
+}
+.media-head {
+  margin-bottom: 4px;
+}
+.media-ic {
+  font-size: 24px;
+  color: $purple;
+  margin-right: 10px;
+}
+.media-title {
+  font-size: 14px;
+  font-weight: bold;
+  color: $fg;
+}
+.media-artist {
+  font-size: 12px;
+  color: $muted;
+}
+.media-controls {
+  margin-top: 2px;
+}
+.media-btn {
+  padding: 5px 14px;
+  border-radius: 12px;
+  color: $cyan;
+  font-size: 19px;
+}
+.media-btn:hover {
+  background-color: rgba(132, 160, 198, 0.18);
+  color: $green;
+}
+.media-btn.play {
+  color: $fg;
+  font-size: 21px;
+}
+
+// ====================================================================
+//  battery
+// ====================================================================
+// Peripheral (Bluetooth/BLE + USB) battery lines inside the battery panel.
+// Empty when nothing reports a level, so `min-height: 0` keeps the panel the
+// same size on machines without wireless peripherals.
+.bat-dev {
+  min-height: 0;
+  margin-top: 3px;
+  font-size: 11px;
+  color: $muted;
+}
+
+// ====================================================================
+//  weather
+// ====================================================================
+.panel.weather {
+  min-width: 190px;
+}
+// Wi-Fi widget: icon and SSID sit in the middle of the panel.
+.panel.network .net-head {
+  margin-bottom: 4px;
+}
+.panel.network .panel-ic {
+  margin-right: 0;
+}
+.panel.network .net-name {
+  min-width: 0;
+}
+.weather-main {
+  font-size: 22px;
+  font-weight: bold;
+  color: $orange;
+}
+
+// ====================================================================
+//  cpu load graph
+// ====================================================================
+.panel.cpu {
+  min-width: 232px;
+}
+graph.cpu-graph {
+  min-height: 48px;
+  color: $cyan;
+}
+
+// ====================================================================
+//  network throughput
+// ====================================================================
+.panel.netspeed {
+  min-width: 200px;
+}
+.netspeed-main {
+  font-size: 18px;
+  font-weight: bold;
+  color: $green;
+}
+
+// ====================================================================
+//  system info
+// ====================================================================
+.panel.sysinfo {
+  min-width: 210px;
+}
+.info-row {
+  margin: 3px 0;
+}
+.info-key {
+  font-size: 12px;
+  color: $muted;
+}
+.info-val {
+  font-size: 12px;
+  color: $fg;
+}
+
+// ====================================================================
+//  control center
+// ====================================================================
+.panel.control-center {
+  min-width: 480px;
+}
+.cc-col .cc-sep {
+  margin: 12px 0;
+}
+.cc-head {
+  margin-bottom: 4px;
+}
+.cc-title {
+  font-size: 18px;
+  font-weight: bold;
+  color: $fg;
+}
+.cc-sub {
+  font-size: 11px;
+  color: $muted;
+  margin-bottom: 10px;
+}
+.cc-close {
+  padding: 3px 8px;
+  border-radius: 10px;
+  color: $muted;
+  font-size: 17px;
+}
+.cc-close:hover {
+  background-color: rgba(226, 120, 120, 0.22);
+  color: $red;
+}
+.cc-row {
+  padding: 5px 12px;
+  border-radius: 12px;
+  margin: 2px 0;
+}
+.cc-row:hover {
+  background-color: rgba(132, 160, 198, 0.14);
+}
+.cc-ic {
+  font-size: 20px;
+  color: $blue;
+  margin-right: 12px;
+}
+.cc-name {
+  font-size: 13px;
+  color: $fg;
+}
+.cc-value {
+  font-size: 11px;
+  font-weight: bold;
+  color: $cyan;
+  margin-right: 8px;
+}
+.cc-sep {
+  min-height: 1px;
+  margin: 10px 0;
+  background-color: rgba(255, 255, 255, 0.10);
+}
+.cc-section {
+  font-size: 10px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: $muted;
+  margin-bottom: 6px;
+}
+.cc-slider {
+  margin: 5px 0;
+}
+.cc-slider-ic {
+  font-size: 18px;
+  color: $cyan;
+  margin-right: 10px;
+}
+.cc-slider-val {
+  font-size: 12px;
+  color: $fg;
+  min-width: 42px;
+}
+.cc-actions {
+  margin-top: 14px;
+}
+.cc-actions {
+  margin-top: 16px;
+}
+.cc-actions .cc-btn {
+  margin: 0 3px;
+}
+.cc-btn {
+  background-color: rgba(132, 160, 198, 0.16);
+  background-image: none;
+  border: 1px solid rgba(132, 160, 198, 0.32);
+  border-radius: 12px;
+  padding: 8px 14px;
+  color: $fg;
+  font-size: 12px;
+  margin: 0 4px;
+}
+.cc-btn:hover {
+  background-color: rgba(132, 160, 198, 0.30);
+}
+.cc-btn.power {
+  color: $orange;
+  border-color: rgba(226, 164, 120, 0.45);
+}
+.cc-btn.power:hover {
+  background-color: rgba(226, 164, 120, 0.22);
+}
+.cc-btn.undo {
+  color: $purple;
+  border-color: rgba(160, 147, 199, 0.40);
+  background-color: rgba(160, 147, 199, 0.12);
+}
+.cc-btn.undo:hover {
+  background-color: rgba(160, 147, 199, 0.26);
+}
+.cc-btn.undo.empty {
+  color: $muted;
+  border-color: rgba(255, 255, 255, 0.10);
+  background-color: rgba(107, 112, 137, 0.10);
+}
+
+// -- on/off switch ---------------------------------------------------
+.switch {
+  min-width: 40px;
+  min-height: 22px;
+  border-radius: 11px;
+  padding: 2px;
+  background-color: rgba(107, 112, 137, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+.switch.on {
+  background-color: rgba(132, 160, 198, 0.85);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.knob {
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: 8px;
+  background-color: #eef0f6;
+  margin: 1px;
+}
+
+// -- sliders ---------------------------------------------------------
+scale.slider {
+  min-height: 24px;
+}
+scale.slider trough {
+  background-color: rgba(107, 112, 137, 0.28);
+  border: none;
+  border-radius: 4px;
+  min-height: 6px;
+}
+scale.slider highlight {
+  background-color: $blue;
+  background-image: linear-gradient(90deg, $blue, $cyan);
+  border-radius: 4px;
+}
+scale.slider slider {
+  background-color: #eef0f6;
+  background-image: none;
+  border: none;
+  border-radius: 8px;
+  min-width: 14px;
+  min-height: 14px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+// ====================================================================
+//  calendar popup
+// ====================================================================
+.panel.calendar {
+  min-width: 300px;
+}
+.cal-brand {
+  font-size: 20px;
+  color: $blue;
+}
+.cal-body {
+  font-size: 13px;
+  color: $fg;
+  margin-top: 8px;
+}
+
+// ====================================================================
+//  widget marketplace
+// ====================================================================
+.panel.marketplace {
+  min-width: 560px;
+}
+.cc-arrow {
+  font-size: 14px;
+  color: $muted;
+}
+.mk-row {
+  margin-top: 0;
+}
+.mk-row .mk-card {
+  margin: 3px 3px;
+}
+.mk-card {
+  padding: 8px 10px;
+  margin: 4px 0;
+  border-radius: 14px;
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.mk-card.on {
+  background-color: rgba(132, 160, 198, 0.16);
+  border-color: rgba(132, 160, 198, 0.34);
+}
+.mk-ic {
+  font-size: 20px;
+  color: $cyan;
+  margin-right: 10px;
+}
+.mk-body {
+  margin-right: 10px;
+}
+.mk-name {
+  font-size: 13px;
+  font-weight: bold;
+  color: $fg;
+}
+.mk-desc {
+  font-size: 11px;
+  color: $muted;
+}
+.mk-btn {
+  padding: 5px 14px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: bold;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: rgba(107, 112, 137, 0.22);
+  color: $fg;
+}
+.mk-btn.add {
+  color: $green;
+  border-color: rgba(180, 190, 130, 0.45);
+  background-color: rgba(180, 190, 130, 0.14);
+}
+.mk-btn.add:hover {
+  background-color: rgba(180, 190, 130, 0.28);
+}
+.mk-btn.remove {
+  color: $orange;
+  border-color: rgba(226, 164, 120, 0.45);
+  background-color: rgba(226, 164, 120, 0.14);
+}
+.mk-btn.remove:hover {
+  background-color: rgba(226, 164, 120, 0.28);
+}
+.mk-foot {
+  margin-top: 8px;
+}
+
+// -- AI idea lab -----------------------------------------------------
+.ai-head {
+  margin-top: 14px;
+  margin-bottom: 2px;
+}
+.ai-ask {
+  padding: 3px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: $purple;
+  border: 1px solid rgba(160, 147, 199, 0.40);
+  background-color: rgba(160, 147, 199, 0.12);
+}
+.ai-ask:hover {
+  background-color: rgba(160, 147, 199, 0.26);
+}
+.ai-row {
+  padding: 6px 6px;
+  margin: 2px 0;
+  border-radius: 10px;
+}
+.ai-row:hover {
+  background-color: rgba(132, 160, 198, 0.10);
+}
+.ai-row-body {
+  font-size: 11px;
+  color: $fg;
+}
+.ai-row .mk-btn {
+  margin-left: 10px;
+}
+.ai-card {
+  background-color: rgba(132, 160, 198, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin: 6px 0 2px 0;
+}
+.ai-card-ic {
+  font-size: 26px;
+  color: $cyan;
+  margin-right: 12px;
+}
+.ai-card-title {
+  font-size: 15px;
+  font-weight: bold;
+  color: $fg;
+}
+.ai-card-desc {
+  font-size: 11px;
+  color: $muted;
+}
+.ai-note {
+  font-size: 10px;
+  color: $muted;
+  margin-top: 6px;
+}
+.ai-actions {
+  margin-top: 12px;
+}
+.ai-btn {
+  padding: 7px 18px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: bold;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: rgba(107, 112, 137, 0.18);
+  color: $fg;
+}
+.ai-btn.yes {
+  color: $green;
+  border-color: rgba(180, 190, 130, 0.45);
+  background-color: rgba(180, 190, 130, 0.14);
+}
+.ai-btn.yes:hover {
+  background-color: rgba(180, 190, 130, 0.28);
+}
+.ai-btn.no {
+  color: $muted;
+}
+.ai-btn.no:hover {
+  color: $red;
+  border-color: rgba(226, 120, 120, 0.40);
+  background-color: rgba(226, 120, 120, 0.12);
+}
+
+// -- AI combo widgets on the desktop ---------------------------------
+.panel.combo {
+  min-width: 190px;
+}
+.combo-body {
+  font-size: 12px;
+  color: $fg;
+}
+
+// -- battery care ----------------------------------------------------
+.panel.battery-care {
+  min-width: 340px;
+}
+.bc-hero {
+  margin-top: 12px;
+}
+.bc-icon {
+  font-size: 30px;
+  color: $green;
+  margin-right: 14px;
+}
+.bc-pct {
+  font-size: 30px;
+  font-weight: bold;
+  color: $fg;
+}
+.bc-state {
+  font-size: 12px;
+  color: $muted;
+}
+.bc-row {
+  margin-top: 10px;
+  padding: 4px 0;
+}
+.bc-row-name {
+  font-size: 12px;
+  color: $fg;
+}
+.bc-limit {
+  font-size: 12px;
+  font-weight: bold;
+  color: $cyan;
+}
+.bc-toggle {
+  margin-top: 8px;
+}
+.bc-actions {
+  margin-top: 8px;
+}
+.bc-chip {
+  padding: 5px 14px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: bold;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: rgba(107, 112, 137, 0.18);
+  color: $fg;
+}
+.bc-chip:hover {
+  background-color: rgba(132, 160, 198, 0.28);
+}
+.bc-note {
+  font-size: 10px;
+  color: $muted;
+  margin-top: 10px;
+}
+
+// ====================================================================
+//  power menu
+// ====================================================================
+.panel.power {
+  min-width: 230px;
+}
+.power-btn {
+  padding: 9px 12px;
+  border-radius: 12px;
+  margin: 2px 0;
+}
+.power-btn:hover {
+  background-color: rgba(132, 160, 198, 0.16);
+}
+.power-ic {
+  font-size: 20px;
+  color: $blue;
+  margin-right: 12px;
+}
+.power-name {
+  font-size: 13px;
+  color: $fg;
+}
+.power-btn.danger .power-ic {
+  color: $red;
+}
+.power-btn.danger:hover {
+  background-color: rgba(226, 120, 120, 0.18);
+}
+
+// ====================================================================
+//  volume on-screen display
+//
+//  Opened by volume-osd for a second or so after the volume changes.
+//  Everything is centred, the panel is extra transparent and the corners
+//  are fully round.  A fixed min-width keeps the window from twitching as
+//  the numbers change.
+// ====================================================================
+.panel.osd {
+  min-width: 250px;
+  padding: 16px 24px 14px 24px;
+  border-radius: 24px;
+  background-color: rgba(22, 24, 33, 0.32);
+  background-image: linear-gradient(135deg,
+                    rgba(255, 255, 255, 0.08) 0%,
+                    rgba(255, 255, 255, 0.02) 40%,
+                    rgba(255, 255, 255, 0.00) 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.osd-head {
+  margin-bottom: 12px;
+}
+.osd-ic {
+  font-size: 20px;
+  color: $cyan;
+  /* Nerd Font glyphs draw wider than their advance width; reserve room so
+     the icon never runs into the label. */
+  min-width: 24px;
+  margin-right: 10px;
+}
+.osd-title {
+  font-size: 13px;
+  font-weight: bold;
+  color: $fg;
+}
+progressbar.osd-bar {
+  min-height: 10px;
+}
+progressbar.osd-bar trough {
+  background-color: rgba(107, 112, 137, 0.30);
+  border: none;
+  border-radius: 5px;
+  min-height: 10px;
+}
+progressbar.osd-bar progress {
+  background-color: $blue;
+  background-image: linear-gradient(90deg, $blue, $cyan);
+  border: none;
+  border-radius: 5px;
+  min-height: 10px;
+}
+.osd-val {
+  font-size: 16px;
+  font-weight: bold;
+  color: $fg;
+  margin-top: 10px;
+}
+

@@ -1,0 +1,2 @@
+#!/bin/sh
+feh --no-fehbg --bg-fill '/home/ethan/.cache/wallpaper-cache/4ee9dba5065caa30.jpg' 

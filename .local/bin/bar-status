@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""i3bar status line: keep every module in its original place.
+
+The cava block is moved to the front of the status line and given a very
+large min_width. i3bar rights-aligns the line and clips the front of that
+one block, so the spectrum simply fills whatever space the other modules
+leave unused, with no centered spacer and no background.
+"""
+
+import json
+import signal
+import subprocess
+import sys
+import time
+
+BUMBLEBEE = [
+    "/home/ethan/.local/bin/bumblebee-status",
+    "-m", "cpu", "memory", "nic", "cava", "battery_ac:battery", "datetime",
+    "-p", "nic.include=wlan0",
+    "-t", "iceberg-rainbow",
+    "-i", "battery-icons",
+]
+
+_width = 2580
+_width_at = 0.0
+
+
+def free_width():
+    """Pixel width of the area left of the modules (screen minus ~860px)."""
+    global _width, _width_at
+    now = time.time()
+    if now - _width_at > 5:
+        try:
+            geo = subprocess.check_output(
+                ["xdotool", "getdisplaygeometry"], stderr=subprocess.DEVNULL, timeout=1
+            ).decode().split()
+            _width = max(400, int(geo[0]) - 860)
+        except Exception:
+            pass
+        _width_at = now
+    return _width
+
+
+def main():
+    try:
+        proc = subprocess.Popen(
+            BUMBLEBEE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            universal_newlines=True, bufsize=1,
+        )
+    except OSError as exc:
+        print(json.dumps([{"full_text": "bar: {}".format(exc), "color": "#e27878"}]) + ",", flush=True)
+        return 1
+
+    def shutdown(_signum, _frame):
+        if proc.poll() is None:
+            subprocess.run(["pkill", "-KILL", "-P", str(proc.pid)],
+                           stderr=subprocess.DEVNULL)
+            proc.kill()
+            proc.wait()
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, shutdown)
+
+    for line in proc.stdout:
+        line = line.rstrip("\n")
+        stripped = line.rstrip(",")
+        if stripped.startswith("[{"):
+            try:
+                blocks = json.loads(stripped)
+                cava, rest = [], []
+                for block in blocks:
+                    if block.get("name") == "cava":
+                        # Transparent, and stretchy enough to eat all free space.
+                        for key in ("background", "border", "border_top",
+                                    "border_bottom", "border_left", "border_right"):
+                            block.pop(key, None)
+                        block["separator"] = False
+                        block["align"] = "center"          # center inside the free area
+                        block["min_width"] = free_width()   # exactly the space before the modules
+                        cava.append(block)
+                    else:
+                        rest.append(block)
+                blocks = cava + rest
+                line = json.dumps(blocks, separators=(",", ":")) + ","
+            except (ValueError, TypeError):
+                pass
+        print(line, flush=True)
+    return proc.wait()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

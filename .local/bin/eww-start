@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Start the eww daemon (if it is not already running) and re-open every
+# desktop widget that is marked enabled. Safe to run on every i3 start/reload.
+
+set -u
+export PATH="$HOME/.local/bin:$PATH"
+
+if ! command -v eww >/dev/null 2>&1; then
+  echo "eww-start: eww is not installed (try: yay -S eww)" >&2
+  exit 1
+fi
+
+# The "liquid glass" look needs a compositor: eww grabs its transparent
+# (ARGB) visual when it starts, so picom must already be running. i3 normally
+# starts picom first, but start it here too in case eww-start runs alone.
+if ! pgrep -x picom >/dev/null 2>&1 && ! pgrep -x compton >/dev/null 2>&1; then
+  setsid picom >/dev/null 2>&1 < /dev/null &
+  sleep 1
+fi
+
+if ! eww ping >/dev/null 2>&1; then
+  eww daemon >/dev/null 2>&1 &
+  for _ in $(seq 1 100); do
+    eww ping >/dev/null 2>&1 && break
+    sleep 0.1
+  done
+fi
+
+# Let the user drag/resize the desktop widgets with the mouse.
+if ! pgrep -f '[e]ww-win daemon' >/dev/null 2>&1; then
+  setsid eww-win daemon >/dev/null 2>&1 < /dev/null &
+fi
+
+# Volume/mute on-screen display (also survives PulseAudio restarts).
+if ! pgrep -f '[v]olume-osd' >/dev/null 2>&1; then
+  setsid volume-osd >/dev/null 2>&1 < /dev/null &
+fi
+
+eww-widgets restore

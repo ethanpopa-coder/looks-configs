@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Undo the last change made in the widget marketplace.
+#
+#   eww-undo          revert whatever was clicked last (widget or AI idea)
+#   eww-undo label    text for the marketplace undo button
+#
+# Both eww-widgets and eww-ideas publish ~/.config/eww/undo.json before a
+# change, so one button can cover the whole store.  A forgotten mis-click is
+# only undoable for a while; after that the entry is treated as stale.
+
+set -u
+export PATH="$HOME/.local/bin:$PATH"
+
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/eww"
+JOURNAL="$CONF_DIR/undo.json"
+TTL=1800
+
+field() {
+  [ -f "$JOURNAL" ] || return 1
+  python3 - "$JOURNAL" "$1" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    raise SystemExit(1)
+value = data.get(sys.argv[2])
+if value is None:
+    raise SystemExit(1)
+print(value)
+PY
+}
+
+fresh() {
+  local ts now
+  ts=$(field ts) || return 1
+  case "$ts" in (*[!0-9]*) return 1 ;; esac
+  now=$(date +%s)
+  [ $((now - ts)) -le "$TTL" ]
+}
+
+case "${1:-}" in
+  label)
+    if fresh; then
+      label=$(field label) || label=""
+      [ -n "$label" ] && echo "Undo: $label" || echo "Nothing to undo"
+    else
+      echo "Nothing to undo"
+    fi
+    ;;
+  "")
+    fresh || exit 0
+    kind=$(field kind) || exit 0
+    case "$kind" in
+      widget) exec "$HOME/.local/bin/eww-widgets" undo ;;
+      idea)   exec "$HOME/.local/bin/eww-ideas" undo ;;
+    esac
+    ;;
+  *)
+    echo "usage: eww-undo [label]" >&2
+    exit 1
+    ;;
+esac

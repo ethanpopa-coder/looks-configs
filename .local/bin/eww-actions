@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Actions triggered from the eww widgets (sliders, quick-settings buttons).
+#
+#   eww-actions volume <0-100>     set the output volume (snapped to 5%)
+#   eww-actions volume-up/-down    nudge the volume by one 5% step
+#   eww-actions mute               toggle mute
+#   eww-actions brightness <5-100> set the screen brightness (software dimming)
+#   eww-actions brightness-up/-down
+#   eww-actions launcher           application launcher (rofi)
+#   eww-actions wifi               pick a Wi-Fi network (rofi + iwd)
+#   eww-actions control            toggle the control center
+#   eww-actions power              toggle the power menu
+#   eww-actions lock               freeze/unfreeze the desktop widgets
+#   eww-actions marketplace        open the widget marketplace
+#
+# The screen backlight (/sys/class/backlight) is root-only on this machine, so
+# brightness uses xrandr software gamma instead. The chosen level is stored in
+# ~/.config/eww/brightness and re-read by scripts/poll.sh.
+
+set -u
+export PATH="$HOME/.local/bin:$PATH"
+
+STATE="${XDG_CONFIG_HOME:-$HOME/.config}/eww"
+BRIGHT_FILE="$STATE/brightness"
+
+brightness_now() {
+  awk -v b="$(cat "$BRIGHT_FILE" 2>/dev/null || echo 1.0)" 'BEGIN { printf "%d", b * 100 }'
+}
+
+# ── volume ──────────────────────────────────────────────────────────
+# The volume always moves in steps of 5%: a key press goes to the next
+# multiple of 5 in the direction of travel (63% + up = 65%, not 68%).
+volume_now() {
+  pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null \
+    | grep -oE '[0-9]+%' | head -1 | tr -d '%'
+}
+
+set_volume() {
+  local pct=${1:-0}
+  [ "$pct" -lt 0 ]   && pct=0
+  [ "$pct" -gt 100 ] && pct=100
+  pactl set-sink-volume @DEFAULT_SINK@ "${pct}%"
+}
+
+step_volume() {
+  local cur pct
+  cur=$(volume_now)
+  cur=${cur:-0}
+  if [ "$1" = up ]; then
+    pct=$(( (cur / 5) * 5 + 5 ))
+    # Turning the volume up while muted should give sound again.
+    pactl set-sink-mute @DEFAULT_SINK@ 0
+  else
+    pct=$(( ((cur + 4) / 5) * 5 - 5 ))
+  fi
+  set_volume "$pct"
+}
+
+snap_volume() {
+  local pct
+  pct=$(printf '%.0f' "${1:-0}" 2>/dev/null || echo 0)
+  set_volume $(( ((pct + 2) / 5) * 5 ))
+}
+
+set_brightness() {
+  local pct frac
+  pct=$(printf '%.0f' "${1:-100}" 2>/dev/null || echo 100)
+  [ "$pct" -lt 5 ]   && pct=5
+  [ "$pct" -gt 100 ] && pct=100
+  frac=$(awk -v p="$pct" 'BEGIN { printf "%.2f", p / 100 }')
+  mkdir -p "$STATE"
+  printf '%s\n' "$frac" > "$BRIGHT_FILE"
+  for out in $(xrandr --listmonitors 2>/dev/null | awk 'NR>1 { print $NF }'); do
+    xrandr --output "$out" --brightness "$frac" 2>/dev/null || true
+  done
+}
+
+wifi_menu() {
+  local sel
+  sel=$(iwctl station wlan0 get-networks 2>/dev/null \
+        | sed 's/\x1b\[[0-9;]*m//g' \
+        | awk 'NR>4 && $0 ~ /[^[:space:]]/ { gsub(/^>/, "", $1); print $1 }' \
+        | sort -u \
+        | rofi -dmenu -p "Wi-Fi")
+  [ -n "${sel:-}" ] && iwctl station wlan0 connect "$sel"
+}
+
+case "${1:-}" in
+  volume)          snap_volume "${2:?usage: eww-actions volume <pct>}" ;;
+  volume-up)       step_volume up ;;
+  volume-down)     step_volume down ;;
+  mute)            pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
+  brightness)      set_brightness "${2:?usage: eww-actions brightness <pct>}" ;;
+  brightness-up)   set_brightness "$(( $(brightness_now) + 5 ))" ;;
+  brightness-down) set_brightness "$(( $(brightness_now) - 5 ))" ;;
+  launcher)        rofi -show drun -show-icons ;;
+  wifi)            wifi_menu ;;
+  control)         eww open --toggle control-center ;;
+  power)           eww open --toggle power ;;
+  marketplace)     eww open --toggle marketplace ;;
+  lock)            "$HOME/.local/bin/eww-win" lock-toggle ;;
+  *) echo "usage: eww-actions {volume|volume-up|volume-down|mute|brightness|brightness-up|brightness-down|launcher|wifi|control|power|lock|marketplace} [value]" >&2; exit 1 ;;
+esac

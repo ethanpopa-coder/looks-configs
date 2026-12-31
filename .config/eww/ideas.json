@@ -1,0 +1,133 @@
+{
+ "auto_decided": 0,
+ "installs": 4,
+ "last_auto": 0,
+ "last_feedback": {
+  "text": "Noted - fewer Volume ideas.",
+  "ts": 1798137365
+ },
+ "no": 3,
+ "pending": null,
+ "recent": [
+  {
+   "banned": true,
+   "sig": "pair|battery+temp|inline",
+   "ts": 1794758924
+  },
+  {
+   "banned": false,
+   "sig": "pair|weather+battery|focus",
+   "ts": 1794768449
+  },
+  {
+   "banned": false,
+   "sig": "dashboard|date+weather+network+disk|focus",
+   "ts": 1794768467
+  },
+  {
+   "banned": false,
+   "sig": "mini|volume|inline",
+   "ts": 1794768472
+  },
+  {
+   "banned": true,
+   "sig": "pair|battery+uptime|focus",
+   "ts": 1794858033
+  },
+  {
+   "banned": true,
+   "sig": "mini|volume|inline",
+   "ts": 1798137365
+  }
+ ],
+ "slots": [
+  {
+   "accepted_at": 1794768449,
+   "blocks": [
+    "weather",
+    "battery"
+   ],
+   "decayed": false,
+   "desc": "A two-block panel with Weather, Battery.  The main number large, the rest quiet.",
+   "icon": "\uf0c2",
+   "installed": false,
+   "sig": "pair|weather+battery|focus",
+   "style": "focus",
+   "tags": [
+    "block:weather",
+    "block:battery",
+    "template:pair",
+    "style:focus"
+   ],
+   "template": "pair",
+   "title": "Weather + Battery",
+   "ts": 1794768441
+  },
+  {
+   "accepted_at": 1794768467,
+   "blocks": [
+    "date",
+    "weather",
+    "network",
+    "disk"
+   ],
+   "decayed": false,
+   "desc": "A four-block dashboard with Date, Weather, Network, Disk.  The main number large, the rest quiet.",
+   "icon": "\uf073",
+   "installed": false,
+   "sig": "dashboard|date+weather+network+disk|focus",
+   "style": "focus",
+   "tags": [
+    "block:date",
+    "block:weather",
+    "block:network",
+    "block:disk",
+    "template:dashboard",
+    "style:focus"
+   ],
+   "template": "dashboard",
+   "title": "Date dashboard",
+   "ts": 1794768466
+  },
+  {
+   "accepted_at": 1794768472,
+   "blocks": [
+    "volume"
+   ],
+   "decayed": false,
+   "desc": "A single tile with output volume.  Everything on one compact line.",
+   "icon": "\uf028",
+   "installed": false,
+   "installed_at": 1794768573,
+   "sig": "mini|volume|inline",
+   "style": "inline",
+   "tags": [
+    "block:volume",
+    "template:mini",
+    "style:inline"
+   ],
+   "template": "mini",
+   "title": "Volume",
+   "ts": 1794768470
+  },
+  null
+ ],
+ "undo": null,
+ "version": 1,
+ "weights": {
+  "block:battery": -1.0,
+  "block:date": 1.0,
+  "block:disk": 1.0,
+  "block:network": 1.0,
+  "block:temp": -1.0,
+  "block:uptime": -1.0,
+  "block:volume": 6.0,
+  "block:weather": 2.0,
+  "style:focus": 1.0,
+  "style:inline": 5.0,
+  "template:dashboard": 1.5,
+  "template:mini": 10.0,
+  "template:pair": -1.5
+ },
+ "yes": 3
+}

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Power actions used by the eww power menu.
+# Usage: eww-power {logout|reboot|shutdown}
+#
+# Note: a screen-lock action was intentionally left out — no lock program
+# (i3lock etc.) is installed on this machine.
+
+set -u
+
+case "${1:-}" in
+  logout)   loginctl terminate-session "$XDG_SESSION_ID" 2>/dev/null || i3-msg exit ;;
+  reboot)   systemctl reboot ;;
+  shutdown) systemctl poweroff ;;
+  *) echo "usage: eww-power {logout|reboot|shutdown}" >&2; exit 1 ;;
+esac

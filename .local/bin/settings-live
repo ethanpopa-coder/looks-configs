@@ -1,0 +1,542 @@
+#!/usr/bin/env python3
+"""settings-live: make desktop settings apply live, with no restart.
+
+Watches every desktop config file and reloads the owning component the
+moment it is saved (debounced, so an editor's burst of writes = one reload):
+
+  ~/.config/i3/config                  -> i3-msg reload   (config checked first)
+  ~/.local/bin/bar-status              -> i3-msg reload   (i3bar restarts with it)
+  ~/.config/picom/picom.conf           -> restart picom   (picom has no reload)
+  ~/.config/eww/eww.yuck, eww.scss     -> eww reload
+  ~/.Xresources                        -> xrdb -merge
+  ~/.config/settings-live/mouse.conf   -> xinput set-prop on every pointer
+                                          device (mouse sens etc., see
+                                          `settings-live mouse`); also applied
+                                          to any newly plugged-in pointer
+  ~/.config/kitty/kitty.conf, current-theme.conf
+                                       -> SIGUSR1 to kitty mains (kitty also
+                                          self-watches; the extra signal is a
+                                          harmless second reload)
+  ~/.config/gtk-3.0/settings.ini, gtk-4.0/settings.ini,
+  ~/.config/rofi/*.rasi, ~/.config/starship.toml
+                                       -> noticed/logged only: GTK/freedesktop
+                                          apps re-read these themselves, rofi
+                                          picks them up on next launch, starship
+                                          on the next prompt. Nothing to signal.
+
+Usage:
+  settings-live daemon          run the watcher in the foreground (one only)
+  settings-live start           start the watcher in the background
+  settings-live stop            stop the background watcher
+  settings-live status          is it running? show watched files
+  settings-live reload [all|i3|picom|eww|kitty|xresources|mouse]
+                                reload now, without waiting for a save
+  settings-live mouse           show mouse sensitivity (saved + live values)
+  settings-live mouse <float>   set sensitivity -1..1, save + apply live
+  settings-live mouse profile adaptive|flat|custom
+  settings-live mouse natural-scroll on|off
+  settings-live mouse tap-to-click on|off
+
+State/log: ~/.cache/settings-live.pid, ~/.cache/settings-live.log
+Started from ~/.config/i3/config via exec_always (pid-guarded, so i3
+reload/restart never spawns a second copy).
+"""
+
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from datetime import datetime
+
+HOME = os.path.expanduser("~")
+CACHE = os.environ.get("XDG_CACHE_HOME", os.path.join(HOME, ".cache"))
+PIDFILE = os.path.join(CACHE, "settings-live.pid")
+LOGFILE = os.path.join(CACHE, "settings-live.log")
+POLL = 0.5        # seconds between stat polls
+DEBOUNCE = 0.4    # quiet period after the last change before reloading
+
+# path -> (component, action). Action "notice" = log only, owner re-reads itself.
+WATCH = [
+    (os.path.join(HOME, ".config/i3/config"),                     "i3",         "reload"),
+    (os.path.join(HOME, ".local/bin/bar-status"),                 "i3",         "reload"),
+    (os.path.join(HOME, ".config/picom/picom.conf"),               "picom",      "restart"),
+    (os.path.join(HOME, ".config/eww/eww.yuck"),                   "eww",        "reload"),
+    (os.path.join(HOME, ".config/eww/eww.scss"),                   "eww",        "reload"),
+    (os.path.join(HOME, ".Xresources"),                            "xresources", "merge"),
+    (os.path.join(HOME, ".config/settings-live/mouse.conf"),       "mouse",      "apply"),
+    (os.path.join(HOME, ".config/kitty/kitty.conf"),               "kitty",      "signal"),
+    (os.path.join(HOME, ".config/kitty/current-theme.conf"),       "kitty",      "signal"),
+    (os.path.join(HOME, ".config/gtk-3.0/settings.ini"),           "gtk",        "notice"),
+    (os.path.join(HOME, ".config/gtk-4.0/settings.ini"),           "gtk",        "notice"),
+    (os.path.join(HOME, ".config/rofi/config.rasi"),               "rofi",       "notice"),
+    (os.path.join(HOME, ".config/rofi/catppuccin-mocha.rasi"),     "rofi",       "notice"),
+    (os.path.join(HOME, ".config/starship.toml"),                  "starship",   "notice"),
+]
+BY_COMPONENT = {}
+for path, comp, act in WATCH:
+    BY_COMPONENT.setdefault(comp, []).append((path, act))
+
+# reload-all order: resources first, then i3 (its exec_always re-runs
+# wallpaper refresh + eww-start), then picom, then eww, then terminals.
+ORDER = ["xresources", "mouse", "i3", "picom", "eww", "kitty", "gtk", "rofi", "starship"]
+
+
+def log(msg):
+    line = "%s settings-live: %s" % (datetime.now().strftime("%H:%M:%S"), msg)
+    print(line, flush=True)
+    try:
+        os.makedirs(CACHE, exist_ok=True)
+        with open(LOGFILE, "a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+def run(cmd, **kw):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=15, **kw)
+    except Exception:
+        return None
+
+
+def snap(path):
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def daemon_pid():
+    try:
+        with open(PIDFILE) as f:
+            pid = int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return None
+    # confirm it is really this script, not a recycled pid
+    try:
+        with open("/proc/%d/cmdline" % pid, "rb") as f:
+            if b"settings-live" not in f.read():
+                return None
+    except OSError:
+        return None
+    return pid
+
+
+# ── component reloads ────────────────────────────────────────────────────
+
+def reload_xresources():
+    p = os.path.join(HOME, ".Xresources")
+    if os.path.exists(p) and run(["xrdb", "-merge", p]) is not None:
+        log("xrdb merged ~/.Xresources"); return True
+    log("xrdb merge failed"); return False
+
+
+def reload_i3():
+    cfg = os.path.join(HOME, ".config/i3/config")
+    # never reload a broken config into the live session
+    chk = run(["i3", "-C", "-c", cfg])
+    if chk is None or chk.returncode != 0:
+        log("i3 config INVALID (i3 -C failed) - not reloading"); return False
+    r = run(["i3-msg", "reload"])
+    ok = r is not None and r.returncode == 0
+    log("i3 reloaded" if ok else "i3 reload failed"); return ok
+
+
+def restart_picom():
+    run(["pkill", "-x", "picom"])
+    for _ in range(50):
+        if run(["pgrep", "-x", "picom"]).returncode != 0:
+            break
+        time.sleep(0.1)
+    try:
+        subprocess.Popen(["picom"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError as e:
+        log("picom restart failed: %s" % e); return False
+    time.sleep(0.5)
+    r = run(["pgrep", "-x", "picom"])
+    ok = r is not None and r.returncode == 0
+    log("picom restarted" if ok else "picom did not come back"); return ok
+
+
+def reload_eww():
+    eww = os.path.join(HOME, ".local/bin/eww")  # wrapper sets LD_LIBRARY_PATH
+    if not os.path.exists(eww):
+        log("eww not found, skipping"); return False
+    ping = run([eww, "ping"])
+    if ping is None or ping.returncode != 0:
+        run([os.path.join(HOME, ".local/bin/eww-start")])
+        log("eww was down - started via eww-start"); return True
+    # `eww reload` intermittently fails to forward to the daemon
+    # (EAGAIN / "Resource temporarily unavailable") while still working
+    # on an immediate retry - retry a few times before giving up.
+    for attempt in range(4):
+        r = run([eww, "reload"])
+        if r is not None and r.returncode == 0:
+            log("eww reloaded%s" % ("" if attempt == 0 else " (try %d)" % (attempt + 1)))
+            return True
+        time.sleep(0.7)
+    log("eww reload failed after retries"); return False
+
+
+def signal_kitty():
+    """SIGUSR1 reloads kitty config. Signal only main kitty processes,
+    not the per-window `kitten __watch_conf__` helpers."""
+    hits = 0
+    try:
+        pids = subprocess.check_output(["pgrep", "-x", "kitty"], text=True).split()
+    except Exception:
+        pids = []
+    for pid in pids:
+        try:
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                args = f.read().decode(errors="replace").split("\0")
+            if "__watch_conf__" in args or "kitten" in (args[0] if args else ""):
+                continue
+            os.kill(int(pid), signal.SIGUSR1); hits += 1
+        except (OSError, ValueError):
+            pass
+    log("kitty config reload signalled (%d window%s)" % (hits, "" if hits == 1 else "s")
+        if hits else "kitty not running (config will apply on next launch)")
+    return hits > 0
+
+
+# ── mouse sensitivity (libinput via xinput) ──────────────────────────────
+# Saved in ~/.config/settings-live/mouse.conf; edited directly or via
+# `settings-live mouse ...`. Applied live to every pointer device that
+# exposes the property (external mouse, TrackPoint, touchpad, ...).
+
+MOUSE_CONF = os.path.join(HOME, ".config/settings-live/mouse.conf")
+MOUSE_DEFAULTS = {"accel-speed": "0.0", "profile": "adaptive",
+                  "natural-scroll": "0", "tap-to-click": "0"}
+PROFILES = {"adaptive": ["1", "0", "0"], "flat": ["0", "1", "0"],
+            "custom": ["0", "0", "1"]}
+
+
+def read_mouse_conf():
+    cfg = dict(MOUSE_DEFAULTS)
+    try:
+        with open(MOUSE_CONF) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = (s.strip() for s in line.split("=", 1))
+                cfg[k] = v
+    except OSError:
+        pass
+    return cfg
+
+
+def write_mouse_conf(cfg):
+    os.makedirs(os.path.dirname(MOUSE_CONF), exist_ok=True)
+    lines = ["# Mouse sensitivity - applied live by settings-live (xinput).",
+             "# Edit any time, or use: settings-live mouse <speed|profile|...>",
+             "# accel-speed: -1 (slow) .. 0 (default) .. 1 (fast)"]
+    for k in ("accel-speed", "profile", "natural-scroll", "tap-to-click"):
+        lines.append("%s=%s" % (k, cfg.get(k, MOUSE_DEFAULTS[k])))
+    with open(MOUSE_CONF, "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def pointer_devices():
+    """[(id, name)] for slave pointer devices, XTEST excluded."""
+    try:
+        out = subprocess.check_output(["xinput", "list"], text=True, timeout=10)
+    except Exception:
+        return []
+    devs = []
+    for line in out.splitlines():
+        m = re.search(r"id=(\d+).*slave\s+pointer", line)
+        if not m:
+            continue
+        name = line.split("\t")[0].strip().lstrip("⎜↳ ").strip()
+        if "XTEST" in name:
+            continue
+        devs.append((int(m.group(1)), name))
+    return devs
+
+
+def device_props(devid):
+    try:
+        out = subprocess.check_output(["xinput", "list-props", str(devid)],
+                                      text=True, timeout=10)
+    except Exception:
+        return {}
+    props = {}
+    for line in out.splitlines():
+        m = re.match(r"\s+(.+?)\s*\(\d+\):\s*(.*)$", line)
+        if m:
+            props[m.group(1).strip()] = m.group(2).strip()
+    return props
+
+
+def _num(v, default=0.0):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _onoff(v):
+    return "1" if str(v).lower() in ("1", "on", "true", "yes") else "0"
+
+
+def seed_mouse_conf_from_system():
+    """First run: snapshot the live values so applying them is a no-op."""
+    cfg = dict(MOUSE_DEFAULTS)
+    prop, dev = "libinput Accel Speed", None
+    for devid, _name in pointer_devices():
+        p = device_props(devid)
+        if prop in p:
+            dev = p; break
+    if dev:
+        cfg["accel-speed"] = "%.2f" % _num(dev.get(prop))
+        for name, vals in PROFILES.items():
+            if dev.get("libinput Accel Profile Enabled", "").replace(" ", "") \
+                    == ", ".join(vals).replace(" ", ""):
+                cfg["profile"] = name; break
+        cfg["natural-scroll"] = _onoff(dev.get("libinput Natural Scrolling Enabled", "0"))
+        cfg["tap-to-click"] = _onoff(dev.get("libinput Tapping Enabled", "0"))
+    write_mouse_conf(cfg)
+
+
+def ensure_mouse_conf():
+    if not os.path.exists(MOUSE_CONF):
+        seed_mouse_conf_from_system()
+
+
+def apply_mouse(only_ids=None):
+    """Push mouse.conf onto pointer devices. Returns devices updated."""
+    ensure_mouse_conf()
+    cfg = read_mouse_conf()
+    speed = max(-1.0, min(1.0, _num(cfg.get("accel-speed", "0.0"))))
+    profile = cfg.get("profile", "adaptive").lower()
+    if profile not in PROFILES:
+        profile = "adaptive"
+    targets = [("libinput Accel Speed", ["%.2f" % speed]),
+               ("libinput Accel Profile Enabled", PROFILES[profile]),
+               ("libinput Natural Scrolling Enabled", [_onoff(cfg.get("natural-scroll"))]),
+               ("libinput Tapping Enabled", [_onoff(cfg.get("tap-to-click"))])]
+    updated = []
+    for devid, name in pointer_devices():
+        if only_ids is not None and devid not in only_ids:
+            continue
+        props = device_props(devid)
+        if "libinput Accel Speed" not in props:
+            continue  # e.g. XTEST - nothing libinput to set
+        for prop, vals in targets:
+            if prop in props:
+                subprocess.run(["xinput", "set-prop", str(devid), prop] + vals,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=10)
+        updated.append(name)
+    if updated:
+        log("mouse applied to %d device(s) [%s]: speed=%.2f profile=%s "
+            "natural-scroll=%s tap=%s" % (len(updated), ", ".join(updated), speed,
+            profile, _onoff(cfg.get("natural-scroll")), _onoff(cfg.get("tap-to-click"))))
+    else:
+        log("mouse: no pointer device with libinput props found")
+    return updated
+
+
+def show_mouse():
+    ensure_mouse_conf()
+    cfg = read_mouse_conf()
+    print("saved (~/.config/settings-live/mouse.conf):")
+    for k in ("accel-speed", "profile", "natural-scroll", "tap-to-click"):
+        print("  %-15s %s" % (k, cfg.get(k, MOUSE_DEFAULTS[k])))
+    print("live (xinput):")
+    for devid, name in pointer_devices():
+        p = device_props(devid)
+        if "libinput Accel Speed" not in p:
+            continue
+        prof = next((n for n, v in PROFILES.items()
+                     if p.get("libinput Accel Profile Enabled", "").replace(" ", "")
+                     == ",".join(v)), "?")
+        extra = " tap=%s" % p["libinput Tapping Enabled"] if "libinput Tapping Enabled" in p else ""
+        print("  %-22s id=%d speed=%s profile=%s natural-scroll=%s%s"
+              % (name, devid, p.get("libinput Accel Speed"), prof,
+                 p.get("libinput Natural Scrolling Enabled", "-"), extra))
+    return 0
+
+
+def cmd_mouse(args):
+    ensure_mouse_conf()
+    if not args:
+        return show_mouse()
+    cfg = read_mouse_conf()
+    key = args[0].lower()
+    if key in ("profile", "natural-scroll", "tap-to-click") and len(args) == 2:
+        val = args[1].lower()
+        if key == "profile":
+            if val not in PROFILES:
+                print("profile must be: %s" % "|".join(PROFILES)); return 2
+            cfg[key] = val
+        else:
+            cfg[key] = _onoff(val)
+    else:
+        speed = max(-1.0, min(1.0, _num(key, default=float("nan"))))
+        if speed != speed:  # NaN -> not a number
+            print("usage: settings-live mouse [speed|-1..1] | "
+                  "profile adaptive|flat|custom | "
+                  "natural-scroll on|off | tap-to-click on|off")
+            return 2
+        cfg["accel-speed"] = "%.2f" % speed
+    write_mouse_conf(cfg)
+    updated = apply_mouse()
+    label = cfg.get(key) or cfg.get("accel-speed", "?")
+    print("mouse %s applied live to: %s"
+          % (("%s=%s" % (key, label)) if key in cfg else ("accel-speed=%s" % label),
+             ", ".join(updated) if updated else "no devices"))
+    return 0 if updated else 1
+
+
+ACTIONS = {
+    "xresources": reload_xresources,
+    "mouse": apply_mouse,
+    "i3": reload_i3,
+    "picom": restart_picom,
+    "eww": reload_eww,
+    "kitty": signal_kitty,
+}
+
+NOTICE = {
+    "gtk": "GTK apps re-read settings.ini themselves - already live",
+    "rofi": "rofi reads config at launch - applies next time it opens",
+    "starship": "starship re-reads on each prompt - applies next prompt",
+}
+
+
+def reload_component(comp):
+    func = ACTIONS.get(comp)
+    if func:
+        func()
+    else:
+        log("%s changed: %s" % (comp, NOTICE.get(comp, "applies on its own")))
+
+
+def reload_all(only=None):
+    comps = [only] if only and only != "all" else ORDER
+    for comp in comps:
+        if comp not in BY_COMPONENT:
+            log("unknown component %r (try: %s)" % (comp, " ".join(sorted(BY_COMPONENT))))
+            return 1
+        reload_component(comp)
+    return 0
+
+
+# ── daemon ───────────────────────────────────────────────────────────────
+
+def cmd_daemon():
+    pid = daemon_pid()
+    if pid:
+        return 0  # silent: i3 exec_always runs this on every reload
+    os.makedirs(CACHE, exist_ok=True)
+    with open(PIDFILE, "w") as f:
+        f.write("%d\n" % os.getpid())
+
+    def stop(signum, _frame):
+        log("daemon stopping"); 
+        try: os.unlink(PIDFILE)
+        except OSError: pass
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    state = {p: snap(p) for p, _, _ in WATCH}
+    log("watching %d files (poll %.1fs, debounce %.1fs)"
+        % (len(WATCH), POLL, DEBOUNCE))
+    apply_mouse()  # push saved mouse sens onto pointers at session start
+    known_devs = {d for d, _ in pointer_devices()}
+    ticks = 0
+    pending = {}            # component -> set of paths
+    last_change = 0.0
+    while True:
+        time.sleep(POLL)
+        ticks += 1
+        if ticks % 10 == 0:  # ~every 5s: catch newly plugged-in pointers
+            cur = {d for d, _ in pointer_devices()}
+            new = cur - known_devs
+            if new:
+                apply_mouse(only_ids=new)
+            known_devs = cur
+        changed = False
+        for path, comp, _act in WATCH:
+            s = snap(path)
+            if s != state[path]:
+                state[path] = s
+                if time.time() - last_change > 0 or comp not in pending:
+                    pending.setdefault(comp, set()).add(path)
+                changed = True
+        if changed:
+            last_change = time.time()
+        elif pending and time.time() - last_change >= DEBOUNCE:
+            for comp in ORDER:
+                if comp in pending:
+                    reload_component(comp)
+            pending = {}
+    return 0
+
+
+def cmd_start():
+    pid = daemon_pid()
+    if pid:
+        print("settings-live: already running (pid %d)" % pid); return 0
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "daemon"],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(30):
+        if daemon_pid():
+            break
+        time.sleep(0.1)
+    pid = daemon_pid()
+    print("settings-live: started (pid %s)" % pid if pid else "settings-live: failed to start")
+    return 0 if pid else 1
+
+
+def cmd_stop():
+    pid = daemon_pid()
+    if not pid:
+        print("settings-live: not running"); return 0
+    os.kill(pid, signal.SIGTERM)
+    print("settings-live: stopped (pid %d)" % pid); return 0
+
+
+def cmd_status():
+    pid = daemon_pid()
+    print("settings-live daemon: %s" % ("running (pid %d)" % pid if pid else "NOT running"))
+    for path, comp, act in WATCH:
+        print("  %-52s %-10s %s" % (os.path.relpath(path, HOME), comp, act))
+    return 0
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd == "daemon":
+        return cmd_daemon()
+    if cmd == "start":
+        return cmd_start()
+    if cmd == "stop":
+        return cmd_stop()
+    if cmd == "status":
+        return cmd_status()
+    if cmd == "reload":
+        return reload_all(argv[2] if len(argv) > 2 else "all")
+    if cmd == "mouse":
+        return cmd_mouse(argv[2:])
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

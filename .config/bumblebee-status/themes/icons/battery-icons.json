@@ -1,0 +1,22 @@
+{
+    "battery": {
+        "charging": {
+            "prefix": "\uf1e6",
+            "suffix": "",
+            "fg": "#161821",
+            "bg": "#89b8c2"
+        },
+        "discharging-25": {
+            "suffix": ""
+        },
+        "discharging-50": {
+            "suffix": ""
+        },
+        "discharging-80": {
+            "suffix": ""
+        },
+        "discharging-100": {
+            "suffix": ""
+        }
+    }
+}
