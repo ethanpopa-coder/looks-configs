@@ -3,14 +3,13 @@
 ```text
 Read this prompt fully, then restore my looks/bar/picom/colors configs on THIS pc.
 
-Repo (PRIVATE — you must be logged in as github user ethanpopa-coder, otherwise
-it looks like it does not exist / 404):
+Repo (PUBLIC — no login needed; it was made public after private gave 404s
+on other machines):
   https://github.com/ethanpopa-coder/looks-configs  (branch: main)
 
 Steps:
-1. Verify access first: `gh auth status` and `gh repo view ethanpopa-coder/looks-configs`.
-   If not logged in, stop and tell me to run `gh auth login` as ethanpopa-coder.
-   Do not say the repo does not exist until you have checked while logged in.
+1. Verify access first: `git ls-remote https://github.com/ethanpopa-coder/looks-configs.git HEAD`
+   should print a commit hash. If that fails, report the exact error.
 2. Clone it (e.g. ~/looks-configs) if not already present.
 3. BACK UP before overwriting anything: tar/copy any existing
    ~/.config/{i3,eww,picom,kitty,rofi,cava,bumblebee-status,gtk-3.0,gtk-4.0,
@@ -45,6 +44,6 @@ Steps:
 Current live stack this came from: i3 + custom i3bar (~/.local/bin/bar-status)
 + eww widgets + picom + kitty; colors are catppuccin-mocha/dark-purple in
 i3, rofi, alacritty, waybar, hypr mocha.conf, etc. Start by telling me:
-(a) are you logged in to GitHub as ethanpopa-coder, (b) is the repo reachable,
-(c) what is already installed on this pc. Then proceed step by step.
+(a) is the repo reachable, (b) what is already installed on this pc.
+Then proceed step by step.
 ```
