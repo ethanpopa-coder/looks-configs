@@ -32,8 +32,14 @@ Steps:
    Replace `/home/ethan` with this pc's actual $HOME everywhere it appears.
 6. Missing pieces that are NOT in the repo (binaries were excluded on purpose):
    the `eww` binary itself (~/.local/bin/eww-bin upstream), plus app binaries
-   i3, picom, kitty, rofi, cava, feh, fonts/cursor theme
+   i3, picom, kitty, rofi, cava, feh, cursor theme
    (phrolova-wuwa-cursors, see gtk settings.ini / .Xresources).
+   Fonts ARE in the repo now: copy .local/share/fonts/ to ~/.local/share/fonts/
+   (Grandover.ttf for i3/rofi, JetBrainsMonoNerdFont/ for kitty/eww), then run
+   `fc-cache -f` and verify with `fc-match "Grandover - Personal use"` and
+   `fc-match "JetBrainsMono Nerd Font"`. MesloLGS (waybar/polybar) and
+   CaskaydiaCove (alacritty/wofi) were not installed on the source pc either —
+   on Arch: `sudo pacman -S ttf-meslo-nerd ttf-cascadia-code-nerd` (ask me first).
    Check which of these are installed on this pc, list what is missing,
    and ask me before installing anything with sudo/package manager.
 7. Validate, don't assume: run `i3 -C -c ~/.config/i3/config` (config check),
